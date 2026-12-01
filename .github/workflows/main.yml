@@ -1,0 +1,65 @@
+name: Auto-Unzip & Build VortexClient JAR
+
+on:
+  push:
+    branches: [ main, master ]
+  pull_request:
+    branches: [ main, master ]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 21 (Temurin)
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '21'
+
+      - name: Setup Gradle 9.2.1
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '9.2.1'
+
+      - name: Auto-Unzip & Build Fabric Mod JAR
+        run: |
+          ZIP_FILE=$(find . -maxdepth 2 -name "*.zip" | head -n 1)
+          if [ -n "$ZIP_FILE" ]; then
+            echo "Found ZIP: $ZIP_FILE — Unzipping automatically..."
+            rm -rf extracted_mod
+            unzip -o "$ZIP_FILE" -d extracted_mod
+            SEARCH_DIR="extracted_mod"
+          else
+            echo "No ZIP found, checking repo root directly..."
+            SEARCH_DIR="."
+          fi
+
+          BUILD_FILE=$(find "$SEARCH_DIR" -maxdepth 3 -name "build.gradle" | head -n 1)
+          if [ -z "$BUILD_FILE" ]; then
+            echo "ERROR: build.gradle nahi mila!"
+            ls -la "$SEARCH_DIR"
+            exit 1
+          fi
+
+          PROJECT_DIR=$(dirname "$BUILD_FILE")
+          echo "Building mod from: $PROJECT_DIR"
+          cd "$PROJECT_DIR"
+          gradle build --no-daemon
+
+      - name: Upload Built Mod JAR
+        uses: actions/upload-artifact@v4
+        with:
+          name: VortexClient-1.21.11-Mod-JAR
+          path: |
+            **/build/libs/*.jar
+            !**/build/libs/*-sources.jar
+            !**/build/libs/*-dev.jar
+          if-no-files-found: error
