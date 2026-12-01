@@ -1,14 +1,12 @@
-name: Auto-Unzip & Build VortexClient JAR
+name: Build & Release VortexClient JAR
 
 on:
   push:
     branches: [ main, master ]
-  pull_request:
-    branches: [ main, master ]
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   build:
@@ -33,33 +31,31 @@ jobs:
         run: |
           ZIP_FILE=$(find . -maxdepth 2 -name "*.zip" | head -n 1)
           if [ -n "$ZIP_FILE" ]; then
-            echo "Found ZIP: $ZIP_FILE — Unzipping automatically..."
             rm -rf extracted_mod
             unzip -o "$ZIP_FILE" -d extracted_mod
             SEARCH_DIR="extracted_mod"
           else
-            echo "No ZIP found, checking repo root directly..."
             SEARCH_DIR="."
           fi
 
           BUILD_FILE=$(find "$SEARCH_DIR" -maxdepth 3 -name "build.gradle" | head -n 1)
           if [ -z "$BUILD_FILE" ]; then
             echo "ERROR: build.gradle nahi mila!"
-            ls -la "$SEARCH_DIR"
             exit 1
           fi
 
           PROJECT_DIR=$(dirname "$BUILD_FILE")
-          echo "Building mod from: $PROJECT_DIR"
           cd "$PROJECT_DIR"
           gradle build --no-daemon
 
-      - name: Upload Built Mod JAR
-        uses: actions/upload-artifact@v4
+          mkdir -p "$GITHUB_WORKSPACE/release_out"
+          JAR_FILE=$(find build/libs -maxdepth 1 -name "*.jar" ! -name "*-sources.jar" ! -name "*-dev.jar" | head -n 1)
+          cp "$JAR_FILE" "$GITHUB_WORKSPACE/release_out/VortexClient-1.21.11.jar"
+          ls -lh "$GITHUB_WORKSPACE/release_out/"
+
+      - name: Publish Direct JAR to GitHub Releases
+        uses: softprops/action-gh-release@v2
         with:
-          name: VortexClient-1.21.11-Mod-JAR
-          path: |
-            **/build/libs/*.jar
-            !**/build/libs/*-sources.jar
-            !**/build/libs/*-dev.jar
-          if-no-files-found: error
+          tag_name: v1.0.0-build-${{ github.run_number }}
+          name: VortexClient 1.21.11 (Build #${{ github.run_number }})
+          files: release_out/VortexClient-1.21.11.jar
